@@ -969,25 +969,25 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
     constructor(value, line) { this.value = value; this.line = line; }
   }
 
-  /* ------------------------------ hints (RU) ------------------------------ */
+/* ------------------------------ hints (RU) ------------------------------ */
   const H = {
-    ARGS: 'Проверьте количество аргументов и разделители «;» — они делят аргументы только на верхнем уровне скобок.',
-    TYPE: 'Функция ожидала число. Возможно, переменная не задана или содержит текст — проверьте значение через print[].',
-    UNKNOWN: 'Как исправить: проверьте имя на опечатки, экранируйте скобки \\[ \\], объявите функцию через def[] или подключите модуль use[].',
-    FREEZE: 'Как исправить: ограничьте цикл — добавьте счётчик do[N; ...], условие выхода, wait[] или out[].',
-    RANGE: 'Индекс вышел за границы. Помните: нумерация с нуля, а отрицательные индексы считаются с конца.',
-    DIV0: 'Как исправить: проверьте делитель перед div[] — например, через if[not[eq[...]]; ...].',
-    MODULE: 'Как исправить: проверьте имя файла в панели «Файлы» и путь в use[]: use[./имя.kas; алиас].',
-    LONELY: 'Как исправить: else[] и elseif[] живут только внутри скобок if[] — добавьте их прямо туда: if[условие; код elseif[усл2; код2] else[код3]].',
-    OUT: 'Как исправить: out[] — это возврат. Используйте его внутри def[] или внутри цикла do[].',
-    DEPTH: 'Как исправить: проверьте условие выхода из рекурсии — вероятно, функция вызывает себя бесконечно.',
-    SYNTAX: 'Как исправить: каждой «[» нужна парная «]». Проверьте вложенность — помогает подсветка синтаксиса в редакторе.',
-    BUDGET: 'Как исправить: скрипт выполнил слишком много операций. Упростите циклы или уменьшите объём вычислений.',
-    JSON: 'Как исправить: передайте в std.json.parse[] корректный JSON-текст.',
-    NET: 'Как исправить: проверьте URL, доступность сайта и политику CORS — браузер сам блокирует чужие API.',
-    MATH: 'Как исправить: проверьте аргументы — результат должен быть конечным числом (не ∞ и не NaN).'
+    ARGS: 'Проверьте число аргументов и разделители «;» — запятая с точкой делит аргументы только на верхнем уровне скобок.',
+    TYPE: 'Ожидалось число. Проверьте через print[], не пустая ли переменная и содержит ли она число.',
+    UNKNOWN: 'Проверьте имя функции на опечатки, экранируйте литеральные скобки как \\[ и \\], объявите функцию через def[] или подключите модуль через use[].',
+    FREEZE: 'Ограничьте число повторов (до ' + LIMITS.loopCap + '), добавьте условие остановки или используйте wait[] / out[] для выхода из цикла.',
+    RANGE: 'Индекс выходит за пределы строки или массива. Индексация начинается с 0, а отрицательные индексы ведут отсчёт с конца.',
+    DIV0: 'Деление на ноль запрещено. Перед div[] проверьте делитель условием, например через if[not[eq[...]]; ...].',
+    MODULE: 'Проверьте наличие файла в панели «Файлы» и корректность пути в use[./файл.kas; алиас].',
+    LONELY: 'Конструкции elseif[] и else[] работают только внутри скобок if[]: if[условие; код elseif[усл2; код2] else[код3]].',
+    OUT: 'Оператор out[] допустим только внутри функции def[] или внутри цикла do[].',
+    DEPTH: 'Превышена глубина вложенных вызовов — проверьте условие остановки рекурсии.',
+    SYNTAX: 'Нарушен баланс скобок: у каждой открывающей «[» должна быть закрывающая «]».',
+    BUDGET: 'Превышен общий лимит шагов выполнения — сократите число итераций или вложенных вызовов.',
+    JSON: 'Передайте в std.json.parse[] валидную строку в формате JSON.',
+    NET: 'Проверьте адрес URL, доступность сервера и настройки CORS в браузере.',
+    MATH: 'Результат вычисления вышел за пределы конечных чисел — проверьте входные значения.'
   };
-  const ANTIFREEZE_MSG = 'Code execution terminated abnormally: Functions with looping execution and no time limits were used.';
+  const ANTIFREEZE_MSG = 'Выполнение остановлено системой anti-freeze: обнаружен потенциально бесконечный или слишком длинный цикл (лимит: ' + LIMITS.loopCap + ' итераций).';
 
   /* ------------------------------ helpers ------------------------------ */
 
@@ -1048,7 +1048,7 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
     if (n !== undefined) return n;
     if (typeof v === 'boolean') return v ? 1 : 0;
     const shown = kasStr(v);
-    throw new KASError(who + ' expects a number, got ' + typeName(v) + ' "' + shown.slice(0, 60) + '".', line, file, 'type', 'E-TYPE', H.TYPE);
+    throw new KASError(who + ': ожидалось число, получено значение типа ' + typeName(v) + ' («' + shown.slice(0, 60) + '»).', line, file, 'type', 'E-TYPE', H.TYPE);
   }
 
   function deepEq(a, b) {
@@ -1145,16 +1145,13 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
     return false;
   }
 
-  /* Static anti-freeze: does the loop body contain wait[], out[] or any @[] usage? */
+  /* Static anti-freeze: разрешаем бесконечный do[;; ...] только если в теле есть явный выход out[] или пауза wait[]. */
   function bodyHasWaitOrOut(body) {
-    if (/(^|[^\p{L}\p{N}_. ])(out|wait)(?=\[)/u.test(body)) return true;
-    if (/@\[/.test(body)) return true;
-    return false;
+    return /(^|[^\p{L}\p{N}_. ])(out|wait)(?=\[)/u.test(body);
   }
 
   function unknownFnMsg(name, line) {
-    return '❓ A misunderstanding occurred at line ' + line + ': The function named "' + name +
-      '" could not be understood. Perhaps you didn\'t escape the square brackets using backslash, or the function doesn\'t actually exist?';
+    return 'Неизвестная функция «' + name + '» на строке ' + line + ': проверьте написание, объявление через def[] или импорт через use[].';
   }
 
   /* ------------------------ if[] chain parsing ------------------------
@@ -1255,7 +1252,7 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
       for (let k = 1; k < ev.parts.length; k++) {
         const n = toNumber(await ip.evalText(ev.parts[k], ev.ctx, 'value'), name + '[]', ev.line, ev.ctx.file);
         if (name === 'div' && n === 0)
-          throw new KASError('Division by zero in div[]: the divisor became 0.', ev.line, ev.ctx.file, 'div0', 'E-DIV0', H.DIV0);
+          throw new KASError('Ошибка в div[]: попытка разделить на ноль.', ev.line, ev.ctx.file, 'div0', 'E-DIV0', H.DIV0);
         acc = reduce(acc, n);
       }
       return acc;
@@ -1291,7 +1288,7 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
       if (typeof idxV === 'number') {
         const i2 = idxV < 0 ? arr.length + idxV : idxV;
         if (i2 < 0 || i2 >= arr.length)
-          throw new KASError('get[]: index ' + formatNum(idxV) + ' is out of range (length ' + arr.length + ').', ev.line, ev.ctx.file, 'range', 'E-RANGE', H.RANGE);
+          throw new KASError('Ошибка в get[]: индекс ' + formatNum(idxV) + ' выходит за границы массива (длина ' + arr.length + ').', ev.line, ev.ctx.file, 'range', 'E-RANGE', H.RANGE);
         return arr[i2];
       }
       const key = kasStr(idxV);
@@ -1384,6 +1381,11 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
     let iter = 0, result = '';
     for (;;) {
       ip.checkAbort();
+      if (count !== null && count > LIMITS.loopCap)
+        throw new KASError(
+          'Цикл do[] запросил ' + count + ' итераций — это превышает лимит безопасности (' + LIMITS.loopCap + ').',
+          ev.line, ev.ctx.file, 'antifreeze', 'E-FREEZE', H.FREEZE
+        );
       if (count !== null && iter >= count) break;
       if (count === null && iter >= LIMITS.loopCap)
         throw new KASError(ANTIFREEZE_MSG, ev.line, ev.ctx.file, 'antifreeze', 'E-FREEZE', H.FREEZE);
@@ -1392,6 +1394,7 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
         if (!ok) break;
       }
       ip.tick(ev.line, ev.ctx.file);
+      if (iter > 0 && iter % 25 === 0) await ip.sleep(0);
       try {
         await ip.execSequence(bodyRaw, bodyCtx);
       } catch (e) {
@@ -1837,8 +1840,7 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
       /* else[]/elseif[] are allowed to live ONLY inside if[] brackets — where
          they are consumed by the chain parser and never reach execCall. */
       if (name === 'else' || name === 'elseif')
-        throw new KASError('A lonely ' + name + '[] was found outside if[]. ' + name + '[] can only be used inside the square brackets of if[], as the second/third branch: if[условие; код elseif[усл2; код2] else[код3]].',
-          line, ctx.file, 'lonely', 'E-LONELY', H.LONELY);
+        throw new KASError('Конструкция ' + name + '[] найдена вне блока if[]. Используйте её только внутри if[...].', line, ctx.file, 'lonely', 'E-LONELY', H.LONELY);
       if (con.moduleHint) {
         const mod = this.aliases.get(con.moduleHint.alias);
         const fn = mod.functions.get(con.moduleHint.fn);
@@ -1867,7 +1869,7 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
     async invokeUserFn(fnDef, argRaws, ctx, line) {
       if (++this.depth > LIMITS.maxDepth) {
         this.depth--;
-        throw new KASError('Stack overflow: the maximum call depth of ' + LIMITS.maxDepth + ' was exceeded. Possible infinite recursion.', line, ctx.file, 'depth', 'E-DEPTH', H.DEPTH);
+        throw new KASError('Превышена максимальная глубина вызовов (' + LIMITS.maxDepth + ') — возможна бесконечная рекурсия.', line, ctx.file, 'depth', 'E-DEPTH', H.DEPTH);
       }
       try {
         const positional = [];
@@ -1939,7 +1941,7 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
     tick(line, file) {
       if (this.abortFlag) throw new KASAbort();
       if (++this.steps > LIMITS.maxSteps)
-        throw new KASError('Code execution terminated abnormally: the maximum number of executed operations (' + LIMITS.maxSteps + ') was exceeded — possible freeze.', line, file, 'budget', 'E-BUDGET', H.BUDGET);
+        throw new KASError('Выполнение остановлено: превышен лимит операций (' + LIMITS.maxSteps + ').', line, file, 'budget', 'E-BUDGET', H.BUDGET);
     }
     checkAbort() { if (this.abortFlag) throw new KASAbort(); }
     abort() {
@@ -1966,7 +1968,7 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
         await this.execSequence(clean, { file: fileName, offset: 0 });
       } catch (e) {
         if (e instanceof KASOutSignal)
-          throw new KASError('out[] can only be used inside a function or a do[] loop.', e.line, fileName, 'out', 'E-OUT', H.OUT);
+          throw new KASError('Оператор out[] нельзя использовать вне функции def[] или цикла do[].', e.line, fileName, 'out', 'E-OUT', H.OUT);
         throw e;
       }
     }
@@ -4915,8 +4917,8 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
   const MENUS = [
     { id: 'file', title: 'Файл', items: ['newFile', 'import', null, 'export', 'exportProject', null, 'closeTab', 'closeWindow', 'deleteFile', null, 'autosave'] },
     { id: 'edit', title: 'Изменить', items: ['undo', 'redo', null, 'selectAll', 'copy', 'cut', 'paste', 'del', null, 'find', 'findReplace', 'gotoLine'] },
-    { id: 'view', title: 'Вид', items: ['panelFiles', 'panelConsole', 'panelVars', 'panelDocs', null, 'arrange', 'maxToggle', null, 'resetLayout', 'closeAllWins'] },
     { id: 'run', title: 'Запуск', items: ['run', 'stop', 'clearConsole', null, 'openConsoleOnRun'] },
+    { id: 'view', title: 'Вид', items: ['panelFiles', 'panelConsole', 'panelVars', 'panelDocs', null, 'arrange', 'maxToggle', null, 'resetLayout', 'closeAllWins'] },
     { id: 'help', title: 'Справка', items: ['docs', 'hotkeys', 'about'] }
   ];
 
