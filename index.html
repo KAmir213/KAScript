@@ -942,7 +942,7 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
 
   const VERSION = '2.7';
   const LIMITS = {
-    loopCap: 1000,       // anti-freeze: max iterations for condition-only / infinite do[]
+    loopCap: 500,        // anti-freeze: max iterations for do[] loops
     maxDepth: 150,       // max function call depth (recursion guard)
     maxSteps: 250000,    // global executed-call budget
     maxWaitMs: 600000,   // single wait[] cap (10 min)
@@ -1378,24 +1378,20 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
     }
     const bodyCtx = { file: ev.ctx.file, offset: ev.absContentStart + bodyStart, module: ev.ctx.module };
     if (count === null && !hasCond && !bodyHasWaitOrOut(bodyRaw))
-      throw new KASError(ANTIFREEZE_MSG, ev.line, ev.ctx.file, 'antifreeze', 'E-FREEZE', H.FREEZE);
+      throw new KASError(ANTIFREEZE_MSG, ev.line, ev.ctx.file, 'antifreeze', 'E-FREEZE', H.FREEZE, ev.col);
+    if (count !== null && count > LIMITS.loopCap)
+      throw new KASError(ANTIFREEZE_MSG, ev.line, ev.ctx.file, 'antifreeze', 'E-FREEZE', H.FREEZE, ev.col);
     let iter = 0, result = '';
     for (;;) {
       ip.checkAbort();
-      if (count !== null && count > LIMITS.loopCap)
-        throw new KASError(
-          'Цикл do[] запросил ' + count + ' итераций — это превышает лимит безопасности (' + LIMITS.loopCap + ').',
-          ev.line, ev.ctx.file, 'antifreeze', 'E-FREEZE', H.FREEZE
-        );
       if (count !== null && iter >= count) break;
-      if (count === null && iter >= LIMITS.loopCap)
-        throw new KASError(ANTIFREEZE_MSG, ev.line, ev.ctx.file, 'antifreeze', 'E-FREEZE', H.FREEZE);
+      if (iter >= LIMITS.loopCap)
+        throw new KASError(ANTIFREEZE_MSG, ev.line, ev.ctx.file, 'antifreeze', 'E-FREEZE', H.FREEZE, ev.col);
       if (hasCond) {
         const ok = await ip.evalCondition(condRaw, ev.ctx);
         if (!ok) break;
       }
       ip.tick(ev.line, ev.ctx.file);
-      if (iter > 0 && iter % 25 === 0) await ip.sleep(0);
       try {
         await ip.execSequence(bodyRaw, bodyCtx);
       } catch (e) {
@@ -4809,7 +4805,7 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
       '<tr><td><code>do[; @[i] &gt; 0; тело]</code></td><td>while(условие)</td></tr>' +
       '<tr><td><code>do[100; условие; тело]</code></td><td>Guarded Loop — не более 100 итераций</td></tr>' +
       '<tr><td><code>do[;; тело]</code></td><td>бесконечный — требует out[] или wait[]</td></tr></table>',
-      '<div class="callout">Anti-Freeze: цикл без счётчика, в теле которого нет <code>wait[]</code>, <code>out[]</code> или работы с переменными, а также цикл, превысивший 1000 итераций, аварийно останавливается.</div>',
+      '<div class="callout">Anti-Freeze: цикл без задержек (<code>wait[]</code>) и выхода (<code>out[]</code>), а также цикл, превысивший ' + KAS.LIMITS.loopCap + ' итераций, аварийно останавливается.</div>',
       '<h3>Модули use[]</h3>',
       '<pre class="kas">use[./essentials.kas; ess]\nprint[ess.who is who[Me; You; It]]\n\nuse[./essentials.kas]\ncall[who is who; Me; You; It]</pre>',
       '<ul>',
