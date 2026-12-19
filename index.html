@@ -952,10 +952,11 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
   const ESC_CLOSE = '\u0002';
 
   class KASError extends Error {
-    constructor(message, line, file, kind, code, hint) {
+    constructor(message, line, file, kind, code, hint, col) {
       super(message);
       this.name = 'KASError';
       this.line = typeof line === 'number' ? line : undefined;
+      this.col = typeof col === 'number' ? col : undefined;
       this.file = file || '';
       this.kind = kind || 'error';
       this.code = code || 'E-ERROR';
@@ -1650,8 +1651,8 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
       return out;
     }
 
-    /* ---------- lines ---------- */
-    lineAt(file, abs) {
+    /* ---------- lines & cols ---------- */
+    nlIndex(file) {
       let idx = this._nl.get(file);
       if (idx === undefined) {
         const t = this.fileTexts.get(file) || '';
@@ -1660,18 +1661,30 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
         idx = Int32Array.from(arr);
         this._nl.set(file, idx);
       }
+      return idx;
+    }
+    lineAt(file, abs) {
+      const idx = this.nlIndex(file);
       let lo = 0, hi = idx.length;
       const target = abs - 1;
       while (lo < hi) { const mid = (lo + hi) >> 1; if (idx[mid] <= target) lo = mid + 1; else hi = mid; }
       return lo + 1;
+    }
+    colAt(file, abs) {
+      const idx = this.nlIndex(file);
+      const line = this.lineAt(file, abs);
+      const lineStart = line > 1 ? idx[line - 2] + 1 : 0;
+      return Math.max(1, abs - lineStart + 1);
     }
 
     /* ---------- construct scanning ---------- */
     findCloseChecked(text, i, ctx) {
       const c = findClose(text, i);
       if (c === -1) {
-        const line = this.lineAt(ctx.file, ctx.offset + i);
-        throw new KASError('Unbalanced brackets: the "[" opened at line ' + line + ' is never closed.', line, ctx.file, 'syntax', 'E-SYNTAX', H.SYNTAX);
+        const abs = ctx.offset + i;
+        const line = this.lineAt(ctx.file, abs);
+        const col = this.colAt(ctx.file, abs);
+        throw new KASError('Unbalanced brackets: the "[" opened at line ' + line + ', col ' + col + ' is never closed.', line, ctx.file, 'syntax', 'E-SYNTAX', H.SYNTAX, col);
       }
       return c;
     }
@@ -1828,10 +1841,12 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
     async execCall(con, ctx) {
       const absStart = ctx.offset + con.start;
       const line = this.lineAt(ctx.file, absStart);
+      const col = this.colAt(ctx.file, absStart);
       this.tick(line, ctx.file);
       const ev = {
         ctx: ctx,
         line: line,
+        col: col,
         absContentStart: ctx.offset + con.bracket + 1,
         parts: null,
         content: con.content
@@ -3316,7 +3331,10 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
     code.textContent = (err && err.code) || 'E-ERROR';
     const loc = document.createElement('span');
     loc.className = 'loc';
-    loc.textContent = [err && err.file, err && err.line ? 'строка ' + err.line : null].filter(Boolean).join(' · ') || '—';
+    const posStr = err && err.line
+      ? ('строка ' + err.line + (err.col ? ':' + err.col : ''))
+      : null;
+    loc.textContent = [err && err.file, posStr].filter(Boolean).join(' · ') || '—';
     head.appendChild(icon); head.appendChild(code); head.appendChild(loc);
     const msg = document.createElement('div');
     msg.className = 'c-err-msg';
@@ -4512,6 +4530,7 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
       tick: () => { }
     });
     state.files.forEach((f) => interp.files.set(f.name, f.content));
+    sessions.forEach((s) => { if (s.errMark) s.setErrorLine(null); });
     state.interp = interp;
     const t0 = performance.now();
     cSys('▶ Запуск <b>' + escHtml(name) + '</b> …');
