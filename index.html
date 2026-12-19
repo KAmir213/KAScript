@@ -21,7 +21,6 @@
   --faint: #565f70;
   --accent: #0080ff;
   --accent-soft: rgba(0, 128, 255, .14);
-  --accent-2: #38bdf8;
   --green: #34d399;
   --red: #f87171;
   --red-soft: rgba(248, 113, 113, .12);
@@ -527,7 +526,7 @@ body.dragging .win { transition: none; }
 .strip-btn.imp:hover { border-color: rgba(0, 128, 255, .8); }
 
 /* files panel */
-.fp-body { flex: 1; overflow-y: auto; min-height: 0; position: relative; }
+.fp-body { flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; position: relative; }
 .fp-new-row { display: flex; gap: 6px; padding: 10px 10px 6px; }
 .fp-inp {
   flex: 1; min-width: 0; height: 28px;
@@ -552,7 +551,7 @@ body.dragging .win { transition: none; }
 .fp-marquee { position: absolute; z-index: 5; display: none; pointer-events: none; border: 1px solid var(--drop-bd); background: var(--drop-bg); border-radius: 3px; }
 .fitem .f-ico { font-family: var(--mono); font-size: 10px; color: var(--accent); opacity: .85; flex: 0 0 auto; }
 .fitem .f-name { flex: 1 1 auto; font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fitem .f-name.open-ind::after { content: " ●"; color: var(--green); font-size: 8px; vertical-align: 2px; }
+.fitem .f-name.open-ind::after { content: " ●"; color: var(--accent-soft);; font-size: 8px; vertical-align: 2px; }
 .fitem .f-acts { display: flex; gap: 2px; opacity: 0; flex: 0 0 auto; }
 .fitem:hover .f-acts, .fitem.active .f-acts, .fitem.sel .f-acts { opacity: 1; }
 .f-act {
@@ -568,7 +567,7 @@ body.dragging .win { transition: none; }
   border: 1px solid rgba(0, 128, 255, .5); border-radius: 6px;
   font-family: var(--mono); font-size: 12px; padding: 0 7px; outline: none;
 }
-.fp-note { padding: 8px 12px 14px; font-size: 11px; color: var(--faint); line-height: 1.5; }
+.fp-note { padding: 8px 12px 14px; font-size: 11px; color: var(--faint); line-height: 1.5; user-select: none; }
 .fp-note code { font-family: var(--mono); color: var(--dim); background: var(--panel-2); padding: 1px 4px; border-radius: 4px; }
 
 /* console panel */
@@ -845,7 +844,7 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
   box-shadow: 0 24px 80px rgba(0,0,0,.6);
   padding: 18px;
 }
-.dialog h4 { font-size: 14px; color: var(--text-strong); margin-bottom: 6px; }
+.dialog h4 { font-size: 18px; color: var(--text-strong); margin-bottom: 8px; }
 .dialog p { font-size: 12.5px; color: var(--dim); line-height: 1.55; margin-bottom: 16px; word-break: break-word; }
 .dialog .dlg-body table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 14px; }
 .dialog .dlg-body td { padding: 4px 4px; border-bottom: 1px solid var(--border-soft); color: var(--dim); }
@@ -897,7 +896,7 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
 <nav id="mobilebar">
   <button class="mbar-btn" data-mv="editor"><span class="m-ico">✎</span>Редактор</button>
   <button class="mbar-btn" data-mv="files"><span class="m-ico">🗂</span>Файлы</button>
-  <button class="mbar-btn" data-mv="console"><span class="m-ico">▮</span>Консоль</button>
+  <button class="mbar-btn" data-mv="console"><span class="m-ico">>_</span>Консоль</button>
   <button class="mbar-btn" data-mv="vars"><span class="m-ico">@</span>Переменные</button>
   <button class="mbar-btn" data-mv="docs"><span class="m-ico">?</span>Справка</button>
 </nav>
@@ -2045,7 +2044,7 @@ const PRESETS = JSON.parse(String.raw`[
     "name": "Переменные и выводы",
     "desc": "Пассивные и активные комментарии, экранирование, типы, std-модули, циклы do, if/else",
     "files": {
-      "main.kas": "Привет! Я — пассивный комментарий: любой текст вне квадратных\nскобок интерпретатор просто игнорирует. Кавычки и слэши не нужны.\n\nprint[Hello, KAScript World!]\n\nПеременные: @\\[имя; значение\\] — это запись, @\\[имя\\] — это чтение.\n@[user; Amir]\n@[level; 80]\n@[hp; 3.5]\n@[is admin; true]\n@[big sum; add[100; 250; 7]]\n@[motd; Первая строка без кавычек,\nи вторая строка тоже!]\n\nprint[Игрок @[user]: уровень @[level], HP @[hp], админ: @[is admin]]\nprint[Накопили очков: @[big sum]]\nprint[@[motd]]\n\nФункция type показывает тип значения:\nprint[type[@[level]]]\nprint[type[@[hp]]]\nprint[type[@[is admin]]]\nprint[type[[1; 2; 3]]]\n\nМатематика: встроенные add, sub, mul, div и модуль std.math.\nprint[Степень: std.math.pow[2; 10]]\nprint[Корень: std.math.sqrt[144]]\nprint[Округление 3.7: std.math.round[3.7]]\nprint[Бросок кубика: std.math.rand[1; 6]]\n\nСтроки: модуль std.str.\nprint[Верхний регистр: std.str.upper[kascript]]\nprint[Длина фразы: std.str.len[Считаем символы!]]\nprint[Замена: std.str.replace[KAScript — это скорость; скорость; логика]]\nprint[Склейка: std.str.concat[kas; -; script]]\n\nЭкранирование служебных символов: \\[ \\] \\; \\@ \\$ \\# и \\\\.\nprint[Буквальные скобки: \\[ вот так \\], точка с запятой \\; и \\@ \\$ \\#]\n\n#[Активный комментарий вырезается лексером целиком —\n   даже внутри вызова функции!]\nprint[Привет!#[этот фрагмент исчезнет] Мир!]\n\nprint[Чтение несуществующей переменной: @[ghost]]\n\nВетвление if / elseif / else — вторая и третья ветки\nпишутся прямо внутри скобок if[]:\n@[score; 72]\nif[@[score] >= 90;\n    print[Отлично!]\nelseif[@[score] >= 70;\n    print[Хорошо]\nelse[\n    print[Есть куда расти]\n]\n]\n]\n@[is admin; if[eq[@[user]; Amir]; print[Амир у руля]]]\n\nАсинхронная пауза wait снимает риск зависания:\nprint[Ждём полсекунды...]\nwait[500]\nprint[Дождались!]\n\nУниверсальный цикл do: повторы, условия и их комбинации.\n@[count; 0]\ndo[5;;\n    @[count; add[@[count]; 1]]\n    print[Повтор номер @[count]]\n]\n\nОбратный отсчёт циклом по условию — цикл идёт, пока условие истинно:\n@[i; 10]\ndo[; @[i] > 0;\n    print[Осталось: @[i]]\n    @[i; sub[@[i]; 1]]\n]\nprint[Отсчёт завершён!]\n\nА out — мгновенный выход из цикла с результатом:\n@[r; do[100;; out[остановился после первой итерации]]]\nprint[do с out вернул: @[r]]",
+      "main.kas": "Привет! Я — пассивный комментарий: любой текст вне квадратных\nскобок интерпретатор просто игнорирует. Кавычки и слэши не нужны.\n\nprint[Hello, KAScript World!]\n\nПеременные: @\\[имя; значение\\] — это запись, @\\[имя\\] — это чтение.\n@[user; Amir]\n@[level; 80]\n@[hp; 3.5]\n@[is admin; true]\n@[big sum; add[100; 250; 7]]\n@[motd; Первая строка без кавычек,\nи вторая строка тоже!]\n\nprint[Игрок @[user]: уровень @[level], HP @[hp], админ: @[is admin]]\nprint[Накопили очков: @[big sum]]\nprint[@[motd]]\n\nФункция type показывает тип значения:\nprint[type[@[level]]]\nprint[type[@[hp]]]\nprint[type[@[is admin]]]\nprint[type[[1; 2; 3]]]\n\nМатематика: встроенные add, sub, mul, div и модуль std.math.\nprint[Степень: std.math.pow[2; 10]]\nprint[Корень: std.math.sqrt[144]]\nprint[Округление 3.7: std.math.round[3.7]]\nprint[Бросок кубика: std.math.rand[1; 6]]\n\nСтроки: модуль std.str.\nprint[Верхний регистр: std.str.upper[kascript]]\nprint[Длина фразы: std.str.len[Считаем символы!]]\nprint[Замена: std.str.replace[KAScript — это скорость; скорость; логика]]\nprint[Склейка: std.str.concat[kas; -; script]]\n\nЭкранирование служебных символов: \\[ \\] \\; \\@ \\$ \\# и \\\\.\nprint[Буквальные скобки: \\[ вот так \\], точка с запятой \\; и \\@ \\$ \\#]\n\n#[Активный комментарий вырезается лексером целиком —\n   даже внутри вызова функции!]\nprint[Привет!#[этот фрагмент исчезнет] Мир!]\n\nprint[Чтение несуществующей переменной: @[ghost]]\n\nВетвление if / elseif / else — вторая и третья ветки\nпишутся прямо внутри скобок if[]:\n@[score; 72]\nif[@[score] >= 90;\n    print[Отлично!]\nelseif[@[score] >= 70;\n    print[Хорошо]\nelse[\n    print[Есть куда расти]\n]]]\n@[is admin; if[eq[@[user]; Amir]; print[Амир у руля]]]\n\nАсинхронная пауза wait снимает риск зависания:\nprint[Ждём полсекунды...]\nwait[500]\nprint[Дождались!]\n\nУниверсальный цикл do: повторы, условия и их комбинации.\n@[count; 0]\ndo[5;;\n    @[count; add[@[count]; 1]]\n    print[Повтор номер @[count]]\n]\n\nОбратный отсчёт циклом по условию — цикл идёт, пока условие истинно:\n@[i; 10]\ndo[; @[i] > 0;\n    print[Осталось: @[i]]\n    @[i; sub[@[i]; 1]]\n]\nprint[Отсчёт завершён!]\n\nА out — мгновенный выход из цикла с результатом:\n@[r; do[100;; out[остановился после первой итерации]]]\nprint[do с out вернул: @[r]]",
       "essentials.kas": "essentials.kas — библиотека вспомогательных функций.\nЛюбой файл kas — это модуль: его def-функции импортируются через use.\n\n@[lib version; 2.7]\n\ndef[who is who; [\n    out[First is $[0]! Second is $[1], third is $[2].]\n]]\n\ndef[greet;\n    out[Привет, $[name]! Твой уровень: $[level].]\n]]\n\ndef[about;\n    out[essentials v@[lib version]: who-is-who, приветствие и немного магии.]\n]",
       "economy_core.kas": "economy_core.kas — ядро экономики для Discord-бота.\nФункции: work — с кулдауном, profile — со званием, gift — с подарками.\n\n@[cooldown seconds; 30]\n\ndef[work;\n    @[now; std.time.now[]]\n    @[passed; sub[@[now]; @[work time $[0]]]]\n    @[remain; sub[@[cooldown seconds]; @[passed]]]\n    @[msg; ⏳ @$[0], работать можно раз в @[cooldown seconds] секунд. Подожди ещё @[remain]!]\n    do[1; @[passed] >= @[cooldown seconds];\n        @[earn; std.math.rand[10; 50]]\n        @[coins $[0]; add[@[coins $[0]]; @[earn]]]\n        @[work time $[0]; @[now]]\n        @[msg; 💼 @$[0] ушёл на работу и принёс @[earn] монет!]\n    ]\n    out[@[msg]]\n]\n\ndef[profile;\n    @[bal; @[coins $[0]]]\n    @[rank; get[@[ranks]; $[0]]]\n    out[📊 @$[0] | баланс: @[bal] монет | звание: @[rank]]\n]\n\ndef[gift;\n    @[coins $[0]; add[@[coins $[0]]; $[amount]]]\n    out[🎁 $[from] подарил(а) $[amount] монет игроку @$[0]!]\n]"
     }
@@ -3197,7 +3196,7 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
   /* ------------------------------ panels ------------------------------ */
   const PANELS = {
     files:   { title: 'Файлы',        icon: '🗂' },
-    console: { title: 'Консоль',      icon: '▮' },
+    console: { title: 'Консоль',      icon: '>_' },
     vars:    { title: 'Переменные',   icon: '@' },
     docs:    { title: 'Справка',     icon: '?' }
   };
@@ -3217,7 +3216,7 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
       '<div class="fp-body">' +
       '<div class="fp-new-row"><input class="fp-inp" id="fpNewName" placeholder="module.kas" spellcheck="false"><button class="strip-btn" id="fpNewBtn">+ Создать</button></div>' +
       '<div class="fp-list" id="fpList"></div>' +
-      '<div class="fp-note">Файлы хранятся в localStorage и доступны коду через <code>use[./файл.kas; алиас]</code>.<br>Клик — выделить, двойной клик / перетаскивание — открыть, F2 — переименовать, Delete — удалить, Ctrl+клик / Shift+клик / рамка — мультивыбор.</div>' +
+      '<div class="fp-note">Файлы хранятся в localStorage и доступны коду через <code>use[./файл.kas; алиас]</code>.<br>Клик — выделить, двойной клик или перетаскивание — открыть, клик по выделенному или F2 — переименовать, Delete — удалить, Ctrl/Shift + Клик — мультивыбор.</div>' +
       '</div>';
     panelEls.files = files;
     /* console */
@@ -3503,12 +3502,18 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
         document.body.classList.add('dragging');
       }
       const r = body.getBoundingClientRect();
+      const maxW = Math.max(0, body.clientWidth);
+      const maxH = Math.max(body.clientHeight, body.scrollHeight);
+      const x1 = clamp(Math.min(sx, ev.clientX) - r.left + body.scrollLeft, 0, maxW);
+      const y1 = clamp(Math.min(sy, ev.clientY) - r.top + body.scrollTop, 0, maxH);
+      const x2 = clamp(Math.max(sx, ev.clientX) - r.left + body.scrollLeft, 0, maxW);
+      const y2 = clamp(Math.max(sy, ev.clientY) - r.top + body.scrollTop, 0, maxH);
       Object.assign(m.el.style, {
         display: 'block',
-        left: (Math.min(sx, ev.clientX) - r.left + body.scrollLeft) + 'px',
-        top: (Math.min(sy, ev.clientY) - r.top + body.scrollTop) + 'px',
-        width: Math.abs(ev.clientX - sx) + 'px',
-        height: Math.abs(ev.clientY - sy) + 'px'
+        left: x1 + 'px',
+        top: y1 + 'px',
+        width: Math.max(0, x2 - x1) + 'px',
+        height: Math.max(0, y2 - y1) + 'px'
       });
       const L = Math.min(sx, ev.clientX), R = Math.max(sx, ev.clientX);
       const T = Math.min(sy, ev.clientY), B = Math.max(sy, ev.clientY);
@@ -4838,9 +4843,7 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
   function showAbout() {
     const hk = HOTKEYS.slice(0, 10).map((h) => '<tr><td><kbd>' + escHtml(h[0]) + '</kbd></td><td>' + escHtml(h[1]) + '</td></tr>').join('');
     confirmDialog('О программе',
-      '<p style="font-size:12.5px;color:var(--dim);line-height:1.6;margin-bottom:10px">KAScript Playground <b style="color:var(--accent)">v2.7</b> — интерактивная песочница для языка KAScript (.kas).<br>Интерпретатор v2.7: лексер → парсер → async-исполнение, модули use[], ветвление if/elseif/else, Anti-Freeze защита.</p>' +
-      '<table>' + hk + '</table>' +
-      '<p style="font-size:11.5px;color:var(--faint)">Полный список — в окне «Справка» или по <kbd>Ctrl+Shift+P</kbd> → «Горячие клавиши».</p>',
+      '<p style="font-size:12.5px;color:var(--dim);line-height:1.6;margin-bottom:10px">KAScript Playground <b style="color:var(--accent)">v2.7</b> — интерактивная песочница для языка KAScript (.kas) созданная Амиром «KAmir» Кашаповым.<br>Всё.</p>',
       'Закрыть');
   }
   const CMD = {
@@ -5136,9 +5139,8 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
           ? presetFiles.map((name) => '<code>' + escHtml(name) + '</code>').join(', ')
           : '<i>нет файлов</i>';
 
-        const body = '<p style="margin-bottom:8px">Пример «<b>' + escHtml(p.name) + '</b>» обновит или добавит файлы:</p>' +
+        const body = '<p style="margin-bottom:8px">Пример «<b>' + escHtml(p.name) + '</b>» перезапишет или добавит файлы:</p>' +
           '<p style="margin-bottom:8px">' + filesHtml + '</p>' +
-          '<p style="margin-bottom:8px">Изменения в этих файлах будут перезаписаны.</p>' +
           '<p style="margin-bottom:0;color:var(--dim)">Остальные файлы в песочнице сохранятся без изменений.</p>';
 
         confirmDialog('Загрузить пример?', body, 'Загрузить')
@@ -5172,7 +5174,7 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
     if (state.mobile) selectMobileView('editor');
     renderFilesPanel();
     updateUI();
-    if (announce) cSys('📂 Загружен пример: <b>' + escHtml(p.name) + '</b> — нажми ▶ Run (Ctrl+Enter)');
+    if (announce) cSys('📂 Загружен пример: <b>' + escHtml(p.name)) + '</b>.';
     toast('Пример «' + p.name + '» загружен', 'ok');
   }
 
@@ -5248,9 +5250,6 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
     applyMode(true);
     /* welcome */
     cSys('Добро пожаловать в <b>KAScript Playground v2.7</b>!');
-    cSys('Панели плавают: тащите окна за заголовок, складывайте друг на друга (объединение во вкладки) или на половину окна (разделение).');
-    cSys('Горячие клавиши: <b>Ctrl+Enter</b> — запуск · <b>Ctrl+F</b> — поиск · <b>Ctrl+G</b> — переход · <b>Ctrl+P</b> — файлы · <b>Ctrl+Shift+P</b> — команды.');
-    cSys('Открой меню «Примеры» и нажми ▶ Run (Ctrl+Enter).');
     updateUI();
     updateStatus();
     renderFilesPanel();
