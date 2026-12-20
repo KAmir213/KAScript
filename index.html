@@ -2921,21 +2921,36 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
       const ta = this.ta;
       if (ta.selectionStart !== ta.selectionEnd) return this.acClose();
       const before = ta.value.slice(0, ta.selectionStart);
-      const m = before.match(/[\p{L}\p{N}_.\- ]+$/u);
-      const token = m ? m[0] : '';
-      const startPos = ta.selectionStart - token.length;
-      const key = startPos + ':' + token;
+      // Берём только сам токен имени/пути (без ведущих пробелов/отступов)
+      const m = before.match(/[\p{L}\p{N}_.\-]+$/u);
+      const tok = m ? m[0] : '';
+      const startPos = ta.selectionStart - tok.length;
+
+      // Проверяем, не отделён ли токен от начала строки только пробелами (отступом)
+      const lineStart = before.lastIndexOf('\n') + 1;
+      const prefixOnLine = before.slice(lineStart, startPos);
+      const isOnlyIndent = /^[ \t]*$/.test(prefixOnLine);
+
+      // Если перед токеном на строке только отступ, то пробел внутри токена не допускаем
+      const rawMatch = isOnlyIndent ? m : before.match(/[\p{L}\p{N}_.\- ]+$/u);
+      const token = rawMatch ? rawMatch[0] : '';
+      const cleanTok = token.replace(/^[ ]+/, '');
+      const actualStart = ta.selectionStart - cleanTok.length;
+
+      const key = actualStart + ':' + cleanTok;
       if (this.ac.dismissedKey === key) return;
-      const beforeTok = before.slice(0, before.length - token.length);
+
+      const beforeTok = before.slice(0, actualStart);
       let mode = 'fn';
       if (/@\[$/.test(beforeTok)) mode = 'var';
-      else if (token.includes('.')) mode = 'mod';
-      const tok = token.replace(/^[ ]+/, '');
-      if (mode !== 'var' && tok.length === 0) return this.acClose();
-      const items = this.acItems(mode, tok);
+      else if (cleanTok.includes('.')) mode = 'mod';
+
+      if (mode !== 'var' && cleanTok.length === 0) return this.acClose();
+      const items = this.acItems(mode, cleanTok);
       if (!items.length) return this.acClose();
+
       const prevLabel = this.ac.open && this.ac.items[this.ac.sel] ? this.ac.items[this.ac.sel].label : null;
-      const sameQuery = this.ac.open && this.ac.mode === mode && this.ac.tok === token;
+      const sameQuery = this.ac.open && this.ac.mode === mode && this.ac.tok === cleanTok;
       this.ac.items = items;
       if (sameQuery && prevLabel) {
         const foundIdx = items.findIndex((x) => x.label === prevLabel);
@@ -2943,8 +2958,8 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
       } else {
         this.ac.sel = 0;
       }
-      this.ac.start = startPos;
-      this.ac.tok = token;
+      this.ac.start = actualStart;
+      this.ac.tok = cleanTok;
       this.ac.mode = mode;
       this.acRender();
       this.acw.classList.add('open');
@@ -3030,10 +3045,17 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
       if (!it) return this.acClose();
       const ta = this.ta;
       const caret = ta.selectionStart;
-      ta.setRangeText(it.label, this.ac.start, caret, 'end');
+      const start = Math.min(this.ac.start, caret);
+
+      // Заменяем ровно набранный фрагмент слова/идентификатора, не трогая отступ до start
+      ta.setRangeText(it.label, start, caret, 'end');
       let pos = ta.selectionStart;
+
       if (it.kind === 'v') {
-        if (ta.value[pos] !== ']') { ta.setRangeText(']', pos, pos, 'end'); ta.setSelectionRange(pos, pos); }
+        if (ta.value[pos] !== ']') {
+          ta.setRangeText(']', pos, pos, 'end');
+          ta.setSelectionRange(pos, pos);
+        }
       } else {
         if (ta.value[pos] !== '[') {
           ta.setRangeText('[]', pos, pos, 'end');
@@ -3042,14 +3064,20 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
           ta.setSelectionRange(pos + 1, pos + 1);
         }
       }
+
+      // Фиксируем актуальную позицию курсора до закрытия автокомплита
+      const finalCaret = ta.selectionStart;
       edAfterChange(this, true);
       this.acClose();
       ta.focus();
+      try { ta.setSelectionRange(finalCaret, finalCaret); } catch (e) { }
+      updateStatus();
     }
     acClose() {
       if (this.ac.open || this.ac.tok) {
         this.ac.dismissedKey = this.ac.start + ':' + this.ac.tok;
       }
+      this.ac.tok = '';
       this.acw.classList.remove('open');
       this.ac.open = false;
     }
