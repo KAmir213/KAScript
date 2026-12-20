@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0b0e14">
 <meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" type="image/png" id="appFavicon">
 <link rel="manifest" id="pwaManifestLink">
 <title>KAScript Playground v2.7</title>
 <meta name="description" content="Интерактивная песочница для скриптового языка KAScript (.kas): плавающие окна, умный снэппинг, редактор с автодополнением, консоль и инспектор переменных.">
@@ -403,6 +404,9 @@ body.dragging .win { transition: none; }
 .tk-user { color: #ffd479; }
 .tk-var { color: #e79806; }
 .tk-arg { color: #f85e38; }
+.tk-br-io { color: #34d399; }
+.tk-br-key { color: #c792ea; }
+.tk-br-user { color: #ffd479; }
 
 /* ---------------- editor widgets ---------------- */
 .findw {
@@ -2320,7 +2324,70 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
     const passiveCls = mode === 'top' ? 'tk-passive' : 'tk-str';
     let html = '';
     let buf = '';
-    const flush = () => { if (buf) { html += '<span class="' + passiveCls + '">' + escHtml(buf) + '</span>'; buf = ''; } };
+    const flush = () => {
+      if (buf) {
+        html += '<span class="' + passiveCls + '">' + escHtml(buf) + '</span>';
+        buf = '';
+      }
+    };
+    const paintBracketContent = (rawSlice, cls, nextMode) => {
+      // Внутри первого аргумента @[...] или $[...] окрашиваем весь текст (включая вложенные скобки)
+      // в цвет переменной/аргумента (tk-var / tk-arg), не окрашивая сам разделитель ';'.
+      if (!rawSlice) return '';
+      if (!cls) return hlScan(rawSlice, nextMode, depth + 1);
+
+      let out = '';
+      let tbuf = '';
+      const flushText = () => {
+        if (tbuf) {
+          out += '<span class="' + cls + '">' + escHtml(tbuf) + '</span>';
+          tbuf = '';
+        }
+      };
+
+      let p = 0;
+      const len = rawSlice.length;
+      while (p < len) {
+        const ch = rawSlice[p];
+        if (ch === '\\') {
+          const nx = rawSlice[p + 1];
+          if (nx !== undefined && '[];@$#\\'.includes(nx)) {
+            flushText();
+            out += '<span class="' + cls + '">' + escHtml(rawSlice.substr(p, 2)) + '</span>';
+            p += 2;
+            continue;
+          }
+          tbuf += ch;
+          p++;
+          continue;
+        }
+        if (ch === '#' && rawSlice[p + 1] === '[') {
+          let q = p + 2, d = 0;
+          while (q < len) {
+            const cq = rawSlice[q];
+            if (cq === '\\') { q += 2; continue; }
+            if (cq === '[') { d++; q++; continue; }
+            if (cq === ']') { if (d === 0) { q++; break; } d--; q++; continue; }
+            q++;
+          }
+          flushText();
+          out += '<span class="' + cls + '">' + escHtml(rawSlice.slice(p, q)) + '</span>';
+          p = q;
+          continue;
+        }
+        if (ch === '[' || ch === ']') {
+          flushText();
+          out += '<span class="' + cls + '">' + escHtml(ch) + '</span>';
+          p++;
+          continue;
+        }
+        tbuf += ch;
+        p++;
+      }
+      flushText();
+      return out;
+    };
+
     let i = 0;
     const n = src.length;
     while (i < n) {
@@ -2354,12 +2421,36 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
         const prev = i > 0 ? src[i - 1] : '';
         const close = findCloseRaw(src, i);
         if (prev === '@' || prev === '$') {
-          if (close === -1) { buf += c; i++; continue; }
+          if (close === -1) {
+            if (buf.endsWith(prev)) buf = buf.slice(0, -1);
+            flush();
+            const cls = prev === '@' ? 'tk-var' : 'tk-arg';
+            html += '<span class="' + cls + '">' + escHtml(prev + '[') + '</span>';
+            i++;
+            continue;
+          }
           if (buf.endsWith(prev)) buf = buf.slice(0, -1);
           flush();
           const cls = prev === '@' ? 'tk-var' : 'tk-arg';
-          html += '<span class="' + cls + '">' + escHtml(prev) + '[</span>';
-          html += hlScan(src.slice(i + 1, close), 'inside', depth + 1);
+          const inner = src.slice(i + 1, close);
+
+          let semi = -1, d = 0;
+          for (let p = 0; p < inner.length; p++) {
+            if (inner[p] === '\\') { p++; continue; }
+            if (inner[p] === '[') d++;
+            else if (inner[p] === ']') { if (d > 0) d--; }
+            else if (inner[p] === ';' && d === 0) { semi = p; break; }
+          }
+
+          html += '<span class="' + cls + '">' + escHtml(prev + '[') + '</span>';
+          if (semi === -1) {
+            html += paintBracketContent(inner, cls, 'inside');
+          } else {
+            const firstArg = inner.slice(0, semi);
+            const restArgs = inner.slice(semi + 1);
+            html += paintBracketContent(firstArg, cls, 'inside');
+            html += hlScan(';' + restArgs, 'inside', depth + 1);
+          }
           html += '<span class="' + cls + '">]</span>';
           i = close + 1;
           continue;
@@ -2383,18 +2474,24 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
             if (buf.length > i - k) buf = buf.slice(0, buf.length - (i - k)); else buf = '';
             flush();
             let nameCls = 'tk-user';
-            if (BUILTIN_SET.has(T) || KEY_FNS.has(T)) nameCls = IO_FNS.has(T) ? 'tk-io' : KEY_FNS.has(T) ? 'tk-key' : 'tk-std';
-            else if (T.includes('.')) nameCls = 'tk-std';
-            html += '<span class="' + nameCls + '">' + escHtml(T) + '</span><span class="tk-br">[</span>';
+            let brCls = 'tk-br-user';
+            if (BUILTIN_SET.has(T) || KEY_FNS.has(T)) {
+              if (IO_FNS.has(T)) { nameCls = 'tk-io'; brCls = 'tk-br-io'; }
+              else if (KEY_FNS.has(T)) { nameCls = 'tk-key'; brCls = 'tk-br-key'; }
+              else { nameCls = 'tk-std'; brCls = 'tk-br'; }
+            } else if (T.includes('.')) {
+              nameCls = 'tk-std';
+              brCls = 'tk-br';
+            }
+            html += '<span class="' + nameCls + '">' + escHtml(T) + '</span><span class="' + brCls + '">[</span>';
             html += hlScan(src.slice(i + 1, close), 'inside', depth + 1);
-            html += '<span class="tk-br">]</span>';
+            html += '<span class="' + brCls + '">]</span>';
             i = close + 1;
             continue;
           }
         }
         flush();
-        html += '<span class="tk-br">[</span>';
-        buf = '';
+        html += '<span class="' + passiveCls + '">[</span>';
         i++;
         continue;
       }
@@ -3184,6 +3281,65 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
     ta.setRangeText('', b.ls, end, 'end');
     edAfterChange(s, true);
   }
+  function formatKASPrettier(src) {
+    const IND = '    ';
+    const lines = src.split('\n');
+    let depth = 0;
+    const out = [];
+
+    for (let idx = 0; idx < lines.length; idx++) {
+      let rawLine = lines[idx];
+      const trimmed = rawLine.trim();
+
+      if (trimmed === '') {
+        if (out.length && out[out.length - 1] !== '') out.push('');
+        continue;
+      }
+
+      // Считаем открывающие и закрывающие неэкранированные скобки в строке вне #[...]
+      let opens = 0;
+      let closes = 0;
+      let inComment = false;
+      for (let i = 0; i < trimmed.length; i++) {
+        const c = trimmed[i];
+        if (c === '\\') { i++; continue; }
+        if (!inComment && c === '#' && trimmed[i + 1] === '[') {
+          inComment = true;
+          i++;
+          continue;
+        }
+        if (inComment) {
+          if (c === ']') inComment = false;
+          continue;
+        }
+        if (c === '[') opens++;
+        else if (c === ']') closes++;
+      }
+
+      // Если строка начинается с закрывающей ']' или 'else[' / 'elseif[', уменьшаем текущий отступ
+      let lineDepth = depth;
+      if (/^\]/.test(trimmed) || /^(elseif|else)\[/.test(trimmed)) {
+        lineDepth = Math.max(0, depth - 1);
+      }
+
+      out.push(IND.repeat(lineDepth) + trimmed);
+      depth = Math.max(0, lineDepth + opens - closes);
+    }
+
+    return out.join('\n').replace(/\n{3,}/g, '\n\n') + (src.endsWith('\n') ? '\n' : '');
+  }
+
+  function actFormatCode() {
+    const s = activeSession();
+    if (!s) { toast('Нужен фокус на окно редактора с файлом', 'warn'); return; }
+    const ta = s.ta;
+    const formatted = formatKASPrettier(ta.value);
+    if (formatted === ta.value) { toast('Код уже отформатирован', 'ok'); return; }
+    ta.value = formatted;
+    edAfterChange(s, true);
+    toast('Код отформатирован (Shift+Alt+F)', 'ok');
+  }
+
   function moveLine(s, dir) {
     const ta = s.ta;
     const v = ta.value;
@@ -4899,6 +5055,7 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
     find: { label: 'Найти', kbd: 'Ctrl+F', run: function () { const s = activeSession(); if (s) s.openFind(false); else toast('Сначала фокус на окно редактора', 'warn'); }, dis: () => !activeFile() },
     findReplace: { label: 'Найти и заменить', kbd: 'Ctrl+H', run: function () { const s = activeSession(); if (s) s.openFind(true); else toast('Сначала фокус на окно редактора', 'warn'); }, dis: () => !activeFile() },
     gotoLine: { label: 'Перейти к строке:столбцу…', kbd: 'Ctrl+G', run: function () { const s = activeSession(); if (s) s.openGoto(); else toast('Сначала фокус на окно редактора', 'warn'); }, dis: () => !activeFile() },
+    formatCode: { label: 'Форматировать код', kbd: 'Shift+Alt+F', run: actFormatCode, dis: () => !activeFile() },
     panelFiles: { label: 'Окно: Файлы', run: togglePanel('files'), check: () => panelOpen('files') },
     panelConsole: { label: 'Окно: Консоль', run: togglePanel('console'), check: () => panelOpen('console') },
     panelVars: { label: 'Окно: Переменные', run: togglePanel('vars'), check: () => panelOpen('vars') },
@@ -4939,7 +5096,7 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
   };
   const MENUS = [
     { id: 'file', title: 'Файл', items: ['newFile', 'import', null, 'export', 'exportProject', null, 'closeTab', 'closeWindow', 'deleteFile', null, 'autosave'] },
-    { id: 'edit', title: 'Изменить', items: ['undo', 'redo', null, 'selectAll', 'copy', 'cut', 'paste', 'del', null, 'find', 'findReplace', 'gotoLine'] },
+    { id: 'edit', title: 'Изменить', items: ['undo', 'redo', null, 'selectAll', 'copy', 'cut', 'paste', 'del', null, 'find', 'findReplace', 'gotoLine', 'formatCode'] },
     { id: 'run', title: 'Запуск', items: ['run', 'stop', 'clearConsole', null, 'openConsoleOnRun'] },
     { id: 'view', title: 'Вид', items: ['panelFiles', 'panelConsole', 'panelVars', 'panelDocs', null, 'arrange', 'maxToggle', null, 'resetLayout', 'closeAllWins'] },
     { id: 'help', title: 'Справка', items: ['docs', 'hotkeys', 'about'] }
@@ -5091,6 +5248,7 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
       return;
     }
     if (mod && e.key === 'Enter') { e.preventDefault(); runScript(); return; }
+    if (e.shiftKey && e.altKey && !mod && k === 'f') { e.preventDefault(); actFormatCode(); return; }
     if (mod && !e.shiftKey && !e.altKey && k === 'f') {
       e.preventDefault();
       const s = activeSession();
@@ -5283,28 +5441,52 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
     renderFilesPanel();
   }
 
-  function makePwaIconDataUrl(size) {
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function makeBrandIconDataUrl(size) {
     const c = document.createElement('canvas');
-    c.width = size; c.height = size;
+    c.width = size;
+    c.height = size;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#0b0e14';
-    ctx.fillRect(0, 0, size, size);
-    ctx.strokeStyle = 'rgba(0, 128, 255, 0.55)';
-    ctx.lineWidth = Math.max(2, Math.round(size * 0.03));
-    const pad = Math.round(size * 0.12);
-    ctx.strokeRect(pad, pad, size - pad * 2, size - pad * 2);
+    const radius = Math.round(size * 0.18);
+
+    // Тёмный оттенок того же синего #0080ff
+    drawRoundedRect(ctx, 0, 0, size, size, radius);
+    ctx.fillStyle = '#071b33';
+    ctx.fill();
+
+    const inset = Math.round(size * 0.06);
+    drawRoundedRect(ctx, inset, inset, size - inset * 2, size - inset * 2, Math.max(4, radius - inset));
+    ctx.strokeStyle = 'rgba(0, 128, 255, 0.35)';
+    ctx.lineWidth = Math.max(1.5, Math.round(size * 0.022));
+    ctx.stroke();
+
     ctx.fillStyle = '#0080ff';
-    ctx.font = Math.round(size * 0.44) + 'px serif';
+    ctx.font = Math.round(size * 0.54) + 'px serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('𝒦', size / 2, size / 2 + size * 0.02);
+    ctx.fillText('𝒦', size / 2, size / 2 + size * 0.03);
     return c.toDataURL('image/png');
+  }
+
+  function applyFavicon() {
+    const fav = $('appFavicon');
+    if (fav) fav.href = makeBrandIconDataUrl(64);
   }
 
   function setupPWA() {
     try {
-      const icon192 = makePwaIconDataUrl(192);
-      const icon512 = makePwaIconDataUrl(512);
+      const icon192 = makeBrandIconDataUrl(192);
+      const icon512 = makeBrandIconDataUrl(512);
       const manifest = {
         name: 'KAScript Playground',
         short_name: 'KAScript',
