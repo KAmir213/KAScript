@@ -1326,7 +1326,7 @@ body.mobile .ed-gutter { flex-basis: 44px; width: 44px; }
   /* --- if[] (+ elseif[]/else[] which live inside its brackets) --- */
   defBuiltin('if', { split: 'top1' }, async (ip, ev) => {
     if (!ev.parts.length || ev.parts[0].trim() === '')
-      throw new KASError('if[] expects a condition and code: if[условие; код else[код]]', ev.line, ev.ctx.file, 'args', 'E-ARGS', H.ARGS);
+      throw new KASError('if[] expects a condition and code: if[условие; код]', ev.line, ev.ctx.file, 'args', 'E-ARGS', H.ARGS);
     const condRaw = ev.parts[0];
     const restRaw = ev.parts.length > 1 ? ev.parts[1] : '';
     const branches = parseIfBranches(condRaw, 0, restRaw, condRaw.length + 1);
@@ -3514,9 +3514,6 @@ PRESETS[0].desc = 'Пассивные и активные комментарии
     const icon = document.createElement('span');
     icon.textContent = meta.icon + ' ' + meta.name;
     icon.className = 'kind';
-    const code = document.createElement('span');
-    code.className = 'code';
-    code.textContent = (err && err.code) || 'E-ERROR';
     const loc = document.createElement('span');
     loc.className = 'loc';
     const posStr = err && err.line
